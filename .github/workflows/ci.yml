@@ -32,9 +32,7 @@ jobs:
 
       - name: Run pytest
         env:
-          GITHUB_ACTIONS: ""
-          FORCE_COLOR: ""
-          PY_COLORS: ""
+          _TYPER_FORCE_DISABLE_TERMINAL: "1"
         run: uv run --python ${{ matrix.python-version }} pytest -v
 
       - name: Run ruff check
