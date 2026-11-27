@@ -15,9 +15,12 @@
 import base64
 import html2text
 import logging
+import os
 import sys
 import tempfile
+import urllib.request
 import webbrowser
+from urllib.parse import unquote, urlparse
 
 from typing import Optional, Union
 
@@ -117,3 +120,64 @@ def handle_image(image_b64: str, mime_type: str = "image/png", target_path: str 
         tmp.write(image_bytes)
         tmp.close()
         print(f"\n[Image saved to: {tmp.name}]")
+
+
+def get_websocket_proxy_kwargs(url: str) -> dict:
+    """Build proxy keyword arguments for ``websocket.WebSocket.connect`` from env vars.
+
+    Supports HTTP/HTTPS and SOCKS4/SOCKS5 proxies via ``HTTPS_PROXY`` /
+    ``HTTP_PROXY`` (respecting ``NO_PROXY``), and returns ``{}`` when no proxy
+    is configured or the target host bypasses the proxy.
+    """
+    parsed_url = urlparse(url)
+    is_secure = parsed_url.scheme == "wss"
+    hostname = parsed_url.hostname or ""
+
+    no_proxy_raw = os.environ.get("no_proxy") or os.environ.get("NO_PROXY") or ""
+    no_proxy_list = [h.strip() for h in no_proxy_raw.split(",") if h.strip()]
+    if hostname and urllib.request.proxy_bypass_environment(hostname, proxies=None):
+        return {}
+
+    env_keys = (
+        ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY")
+        if is_secure
+        else ("http_proxy", "HTTP_PROXY")
+    )
+    proxy_url = ""
+    for key in env_keys:
+        val = os.environ.get(key, "").strip()
+        if val:
+            proxy_url = val
+            break
+
+    if not proxy_url:
+        return {}
+
+    if "://" not in proxy_url:
+        proxy_url = f"http://{proxy_url}"
+
+    parsed_proxy = urlparse(proxy_url)
+    if not parsed_proxy.hostname or not parsed_proxy.port:
+        return {}
+
+    scheme = (parsed_proxy.scheme or "http").lower()
+    if scheme in ("http", "https"):
+        proxy_type = "http"
+    elif scheme in ("socks4", "socks4a", "socks5", "socks5h"):
+        proxy_type = scheme
+    else:
+        proxy_type = "http"
+
+    kwargs: dict = {
+        "http_proxy_host": parsed_proxy.hostname,
+        "http_proxy_port": parsed_proxy.port,
+        "proxy_type": proxy_type,
+    }
+    if parsed_proxy.username:
+        kwargs["http_proxy_auth"] = (
+            unquote(parsed_proxy.username),
+            unquote(parsed_proxy.password or ""),
+        )
+    if no_proxy_list:
+        kwargs["http_no_proxy"] = no_proxy_list
+    return kwargs

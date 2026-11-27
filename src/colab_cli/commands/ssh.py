@@ -54,6 +54,7 @@ from colab_cli.auth import AuthProvider
 from colab_cli.client import COLAB_CLIENT_AGENT_HEADER
 from colab_cli.commands import execution
 from colab_cli.state import SessionState
+from colab_cli.utils import get_websocket_proxy_kwargs
 import typer
 from typing_extensions import Annotated
 import websocket
@@ -375,7 +376,8 @@ def _connect_websocket(url: str, pubkey: str) -> websocket.WebSocket:
     agent = COLAB_CLIENT_AGENT_HEADER
     header = [f"{_PUBKEY_HEADER}: {pubkey}", f"{agent['key']}: {agent['value']}"]
     try:
-        ws.connect(url, header=header)
+        proxy_kwargs = get_websocket_proxy_kwargs(url)
+        ws.connect(url, header=header, **proxy_kwargs)
         return ws
     except websocket.WebSocketBadStatusException as e:
         status = getattr(e, "status_code", None)
@@ -544,7 +546,14 @@ def _run_interactive_ssh(session: SessionState, identity: Optional[str]) -> int:
     ssh_args.append(
         f"cd {_DEFAULT_REMOTE_DIR} 2>/dev/null; exec ${{SHELL:-/bin/bash}} -l"
     )
-    return subprocess.call(ssh_args)
+    try:
+        return subprocess.call(ssh_args)
+    except FileNotFoundError:
+        msg = "[colab] 'ssh' executable not found on PATH."
+        if sys.platform == "win32":
+            msg += " Enable the Windows 'OpenSSH Client' optional feature or install Git for Windows."
+        typer.echo(msg, err=True)
+        raise typer.Exit(code=1)
 
 
 def _run_remote_command(
@@ -570,7 +579,14 @@ def _run_remote_command(
     ssh_args.append(_SSH_HOST)
     line = cmd[0] if len(cmd) == 1 else shlex.join(cmd)
     ssh_args.append(f"cd {_DEFAULT_REMOTE_DIR} 2>/dev/null; {line}")
-    return subprocess.call(ssh_args)
+    try:
+        return subprocess.call(ssh_args)
+    except FileNotFoundError:
+        msg = "[colab] 'ssh' executable not found on PATH."
+        if sys.platform == "win32":
+            msg += " Enable the Windows 'OpenSSH Client' optional feature or install Git for Windows."
+        typer.echo(msg, err=True)
+        raise typer.Exit(code=1)
 
 
 def _select_proxy_session(
@@ -659,7 +675,7 @@ def _install_rm_signal_handlers(do_rm: Callable[[], None]) -> None:
         do_rm()
         os._exit(0)
 
-    for name in ("SIGHUP", "SIGTERM", "SIGINT"):
+    for name in ("SIGHUP", "SIGTERM", "SIGINT", "SIGBREAK"):
         sig = getattr(signal, name, None)
         if sig is None:
             continue

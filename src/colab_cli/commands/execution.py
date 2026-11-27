@@ -262,7 +262,7 @@ def exec_command(
                             {"code": cell.source, "id": cell.id, "cell": cell}
                         )
         else:
-            with open(file, "r") as f:
+            with open(file, "r", encoding="utf-8") as f:
                 code_blocks.append({"code": f.read(), "id": None})
     else:
         if is_stdin_tty():
@@ -353,8 +353,6 @@ def exec_command(
             cell_exit_code = _exit_code_from_outputs(outputs)
             if cell_exit_code != 0:
                 raise typer.Exit(cell_exit_code)
-            if any(o.get("output_type") == "error" for o in outputs):
-                raise typer.Exit(1)
     finally:
         s.running = None
         state.store.add(s)

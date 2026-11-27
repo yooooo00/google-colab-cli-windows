@@ -1,4 +1,7 @@
-# Colab CLI
+# Colab CLI (Windows-Compatible Fork)
+
+> [!NOTE]
+> **Windows Native Support:** This repository is an open-source, native Windows-compatible fork of [`googlecolab/google-colab-cli`](https://github.com/googlecolab/google-colab-cli) (licensed under Apache-2.0). It runs natively on **Windows**, **Linux**, and **macOS** without requiring WSL or Docker.
 
 A command-line interface for Google Colab. Provision high-performance CPU, GPU, and TPU runtimes, execute local code, manage remote files, and orchestrate automated cloud pipelines — directly from your terminal.
 
@@ -6,11 +9,18 @@ Designed to support seamless developer productivity, headless automation, and AI
 
 [Demo](https://github.com/user-attachments/assets/656226a9-af13-4fdb-8eda-d7de747336a2)
 
-> [!NOTE]
-> **Platform support:** the Colab CLI currently supports **Linux and macOS** only. Windows is not supported at this time.
-
 > [!TIP]
 > Looking for in-notebook, interactive agent-assisted coding instead of a terminal workflow? See the [Colab MCP Server](https://github.com/googlecolab/colab-mcp).
+
+### What's Fixed for Native Windows
+
+Compared to upstream `googlecolab/google-colab-cli`, this fork adds:
+- **`colab edit` (`WinError 32` fix):** Uses `tempfile.TemporaryDirectory()` instead of keeping an open `NamedTemporaryFile` handle, so downloads and Windows editors (`notepad`, VS Code, etc.) never fail with `PermissionError`.
+- **`colab repl` (Headless / Piped / Mintty fallback):** Gracefully falls back to `DummyInput`/`DummyOutput` when `prompt_toolkit` raises `NoConsoleScreenBufferError` in non-Win32-console environments.
+- **`colab drivemount` / `colab auth` (`CONIN$` support):** Uses Windows `CONIN$` console input when waiting for interactive confirmation before falling back to `stdin`.
+- **UTF-8 I/O safety:** Explicitly enforces `encoding="utf-8"` when reading/writing session state, settings, OAuth config, and local `.py` files on non-UTF-8 Windows locales.
+- **WebSocket & SSH Proxy Support:** Parses `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` (supporting both HTTP and SOCKS4/SOCKS5 proxies) for `colab ssh` WebSocket connections, registers `SIGBREAK` cleanup on `--rm`, and reports clear instructions if OpenSSH Client is missing.
+- **`uv tool` detection on Windows & `colab exec` exit codes:** Recognizes Windows `\uv\tools\` paths in `colab update` and fixes upstream `colab exec` `sys.exit(0)` regression.
 
 ---
 
@@ -27,15 +37,31 @@ Designed to support seamless developer productivity, headless automation, and AI
 
 ## Installation
 
-Install the package using `uv` (recommended) or standard `pip`:
+Install directly from this repository using `uv` (recommended) or `pip`:
 
-```bash
-# Using uv (recommended)
-uv tool install google-colab-cli
+```powershell
+# Using uv (recommended, works natively on Windows / Linux / macOS)
+uv tool install git+https://github.com/yooooo00/google-colab-cli-windows.git
 
 # Using pip
-pip install google-colab-cli
+pip install git+https://github.com/yooooo00/google-colab-cli-windows.git
 ```
+
+Or clone and install locally in editable mode:
+
+```powershell
+git clone https://github.com/yooooo00/google-colab-cli-windows.git
+cd google-colab-cli-windows
+uv tool install --editable .
+```
+
+> [!TIP]
+> **Proxy Environment (PowerShell):** If your network requires an HTTP/SOCKS proxy (e.g. `127.0.0.1:7890`), set `HTTP_PROXY` and `HTTPS_PROXY` before running `colab`:
+> ```powershell
+> $env:HTTP_PROXY="http://127.0.0.1:7890"
+> $env:HTTPS_PROXY="http://127.0.0.1:7890"
+> colab new
+> ```
 
 ---
 
@@ -51,6 +77,14 @@ colab new
 echo 'print("Hello from Google Colab!")' | colab exec
 
 # 3. Stop and release the VM resource
+colab stop
+```
+
+PowerShell equivalent:
+
+```powershell
+colab new
+'print("Hello from Google Colab!")' | colab exec
 colab stop
 ```
 

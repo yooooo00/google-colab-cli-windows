@@ -13,13 +13,25 @@
 # limitations under the License.
 
 import datetime
+import sys
 from typing import Any, List, Optional
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.history import InMemoryHistory
+from prompt_toolkit.input import DummyInput
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.lexers import PygmentsLexer
+from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.styles import Style
+
+if sys.platform == "win32":
+    from prompt_toolkit.output.win32 import NoConsoleScreenBufferError
+else:
+
+    class NoConsoleScreenBufferError(Exception):
+        """Placeholder on non-Windows platforms where win32 output is unavailable."""
+
+
 from pygments.lexers.python import PythonLexer
 from rich.console import Console
 from rich.text import Text
@@ -53,13 +65,22 @@ class ColabREPL:
         def _(event):
             event.current_buffer.insert_text("\n")
 
-        self.session = PromptSession(
-            history=InMemoryHistory(),
-            lexer=PygmentsLexer(PythonLexer),
-            include_default_pygments_style=False,
-            key_bindings=self.kb,
-            multiline=True,
-        )
+        prompt_kwargs = {
+            "history": InMemoryHistory(),
+            "lexer": PygmentsLexer(PythonLexer),
+            "include_default_pygments_style": False,
+            "key_bindings": self.kb,
+            "multiline": True,
+        }
+        try:
+            self.session = PromptSession(**prompt_kwargs)
+        except NoConsoleScreenBufferError:
+            # Windows headless / piped / pytest environments lack a Win32 screen buffer.
+            self.session = PromptSession(
+                **prompt_kwargs,
+                input=DummyInput(),
+                output=DummyOutput(),
+            )
         self.style = Style.from_dict(
             {
                 "prompt": "bold blue",
